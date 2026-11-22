@@ -8,6 +8,7 @@ const els = {
   app: $("#app"),
   sidebar: $("#sidebar"),
   scrim: $("#scrim"),
+  main: $(".main"),
   threadList: $("#threadList"),
   searchInput: $("#searchInput"),
   newChatBtn: $("#newChatBtn"),
@@ -2009,13 +2010,13 @@ function bindEvents() {
   els.scrim.addEventListener("click", closeDrawer);
   els.closeSidebarBtn.addEventListener("click", closeDrawer);
   els.newChatBtn.addEventListener("click", showNewChat);
-  els.settingsBtn.addEventListener("click", openSettings);
-  els.modelBtn.addEventListener("click", openSettings);
-  els.hostBtn.addEventListener("click", openSettings);
-  els.cwdChip.addEventListener("click", openSettings);
-  els.approvalChip.addEventListener("click", openSettings);
-  els.sandboxChip.addEventListener("click", openSettings);
-  els.connBtn.addEventListener("click", openSettings);
+  bindInstantTap(els.settingsBtn, openSettings);
+  bindInstantTap(els.modelBtn, openSettings);
+  bindInstantTap(els.hostBtn, openSettings);
+  bindInstantTap(els.cwdChip, openSettings);
+  bindInstantTap(els.approvalChip, openSettings);
+  bindInstantTap(els.sandboxChip, openSettings);
+  bindInstantTap(els.connBtn, openSettings);
   els.setReconnect.addEventListener("click", () => connect({ manual: true }));
   els.reconnectBtn.addEventListener("click", () => connect({ manual: true }));
   els.threadRetryBtn.addEventListener("click", () => resumeThreadForWrite());
@@ -2030,6 +2031,7 @@ function bindEvents() {
   els.scrollBottomBtn.addEventListener("touchstart", activateScrollToBottom, { passive: false });
   els.scrollBottomBtn.addEventListener("pointerdown", activateScrollToBottom);
   els.timeline.addEventListener("scroll", updateScrollButton, { passive: true });
+  els.main.addEventListener("pointerdown", collapseSidebarFromContent, { passive: true });
   window.addEventListener("resize", () => requestAnimationFrame(updateScrollButton));
   window.matchMedia("(max-width: 920px)").addEventListener("change", () => {
     els.app.classList.remove("drawer-open");
@@ -2102,7 +2104,7 @@ function bindEvents() {
     els.cameraInput.value = "";
   });
 
-  els.moreBtn.addEventListener("click", toggleMoreMenu);
+  bindInstantTap(els.moreBtn, toggleMoreMenu);
   els.moreMenu.addEventListener("click", async (event) => {
     const button = event.target.closest("[data-action]");
     if (!button) return;
@@ -2308,6 +2310,29 @@ function activateMenuImmediately(event) {
   els.menuBtn.classList.add("menu-active");
   setTimeout(() => els.menuBtn.classList.remove("menu-active"), 160);
   toggleSidebar();
+}
+
+function bindInstantTap(element, action) {
+  let lastTouchAt = 0;
+  const activate = (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    const now = performance.now();
+    if (now - lastTouchAt < 220) return;
+    if (event.cancelable) event.preventDefault();
+    lastTouchAt = now;
+    element.classList.add("instant-pressed");
+    setTimeout(() => element.classList.remove("instant-pressed"), 140);
+    action(event);
+  };
+  element.addEventListener("touchstart", activate, { passive: false });
+  element.addEventListener("pointerdown", activate);
+  element.addEventListener("click", (event) => {
+    if (performance.now() - lastTouchAt < 500) {
+      lastTouchAt = 0;
+      return;
+    }
+    action(event);
+  });
 }
 
 function activateScrollToBottom(event) {
@@ -3014,6 +3039,12 @@ function updateSidebarToggleState() {
     ? els.app.classList.contains("drawer-open")
     : !els.app.classList.contains("sidebar-collapsed");
   els.menuBtn.setAttribute("aria-expanded", String(expanded));
+}
+
+function collapseSidebarFromContent(event) {
+  if (window.innerWidth <= 920 || !sidebarIsVisible()) return;
+  if (event.target.closest("button, a, input, textarea, select, video, audio, dialog")) return;
+  setSidebarVisible(false);
 }
 
 function resizeInput() {

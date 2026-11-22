@@ -1,4 +1,4 @@
-const CACHE = "codexpad-v32";
+const CACHE = "codexpad-v34";
 const SHELL = [
   "./",
   "./index.html",

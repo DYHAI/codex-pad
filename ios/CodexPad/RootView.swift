@@ -40,7 +40,7 @@ struct RootView: View {
         } label: {
             Image(systemName: "gearshape.fill")
                 .font(.system(size: 14, weight: .semibold))
-                .frame(width: 32, height: 32)
+                .frame(width: 42, height: 42)
                 .background(.ultraThinMaterial, in: Circle())
                 .overlay(Circle().stroke(.white.opacity(0.14), lineWidth: 0.5))
                 .contentShape(Circle())
