@@ -1,0 +1,15 @@
+node_modules/
+.DS_Store
+.env
+.env.*
+*.log
+*.xcuserstate
+xcuserdata/
+DerivedData/
+build/
+ios/build/
+*.pem
+*.key
+*.mobileprovision
+*.ipa
+*.xcarchive

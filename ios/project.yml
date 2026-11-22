@@ -1,0 +1,27 @@
+name: CodexPad
+options:
+  bundleIdPrefix: com.codexpad
+  deploymentTarget:
+    iOS: "16.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+targets:
+  CodexPad:
+    type: application
+    platform: iOS
+    sources:
+      - path: CodexPad
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.example.codexpad
+        PRODUCT_NAME: Codex Pad
+        INFOPLIST_FILE: CodexPad/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SUPPORTS_MACCATALYST: NO

@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1" />
+  <meta name="theme-color" content="#f3efe6" />
+  <meta name="color-scheme" content="dark light" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Codex Pad" />
+  <meta name="format-detection" content="telephone=no" />
+  <title>Codex Pad</title>
+  <script>
+    (() => {
+      let theme = "cream";
+      try {
+        theme = JSON.parse(localStorage.getItem("codexpad.settings.v1") || "{}").theme || "cream";
+      } catch {}
+      if (theme === "light" || theme === "system") theme = "cream";
+      const resolved = ["white", "cream", "dark"].includes(theme) ? theme : "cream";
+      document.documentElement.dataset.theme = resolved;
+      const meta = document.querySelector('meta[name="theme-color"]');
+      if (meta) {
+        meta.content = resolved === "white" ? "#f7f8fa" : resolved === "cream" ? "#f3efe6" : "#0a0c11";
+      }
+    })();
+  </script>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true">
+    <defs>
+      <linearGradient id="logo-grad" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#6ea0ff" />
+        <stop offset="0.55" stop-color="#5b8cff" />
+        <stop offset="1" stop-color="#9a5cff" />
+      </linearGradient>
+    </defs>
+    <symbol id="i-logo" viewBox="0 0 32 32">
+      <rect x="1" y="1" width="30" height="30" rx="9" fill="url(#logo-grad)" />
+      <path d="M12 10.5 7.8 16 12 21.5" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" />
+      <path d="M18.5 10.5 22.7 16l-4.2 5.5" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity=".9" />
+    </symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" /></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" /></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4 4" /></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.1" /><path d="M12 3.5v2.2M12 18.3v2.2M3.5 12h2.2M18.3 12h2.2M6 6l1.6 1.6M16.4 16.4 18 18M18 6l-1.6 1.6M7.6 16.4 6 18" /></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6.5 10.5 12 5l5.5 5.5" /></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none" /></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><circle cx="9" cy="10" r="1.6" /><path d="m5 18 5-5 3.5 3.5L16 14l3 4" /></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8.5h3l1.4-2h7.2L17 8.5h3v10H4z" /><circle cx="12" cy="13.2" r="3.1" /></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.4" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.4" fill="currentColor" stroke="none" /><circle cx="18.5" cy="12" r="1.4" fill="currentColor" stroke="none" /></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5" /></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.4" /><path d="M15.5 8.5v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" /></symbol>
+    <symbol id="i-terminal" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="15" rx="3" /><path d="m7.5 9.5 3 2.7-3 2.7M12.5 15h4" /></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M6 3.8h7.2L19 9.6v10.6H6z" /><path d="M13 3.8v6h6" /></symbol>
+    <symbol id="i-brain" viewBox="0 0 24 24"><path d="M9.2 5.2A3 3 0 0 0 4 7.5c-1.4.5-2 2.3-1.1 3.6-.8 1.3-.2 3.1 1.2 3.6A3 3 0 0 0 9 17.7V19h1.5V5.2zM14.8 5.2A3 3 0 0 1 20 7.5c1.4.5 2 2.3 1.1 3.6.8 1.3.2 3.1-1.2 3.6A3 3 0 0 1 15 17.7V19h-1.5V5.2z" /></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7" /></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18" /></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5M19 4.5V10h-5.5" /></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3.5 13.8 9l5.7 1.8-5.7 1.8L12 18l-1.8-5.4L4.5 10.8 10.2 9z" /><path d="M18.5 15.5 19.3 18l2.2.8-2.2.8-.8 2.4-.8-2.4-2.2-.8 2.2-.8z" /></symbol>
+    <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M4.5 9.5a11 11 0 0 1 15 0M7.5 12.8a7 7 0 0 1 9 0M10.4 15.9a3 3 0 0 1 3.2 0" /><circle cx="12" cy="19" r="1.1" fill="currentColor" stroke="none" /></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 21 19.5H3z" /><path d="M12 9.2v4.6" /><circle cx="12" cy="16.6" r="1" fill="currentColor" stroke="none" /></symbol>
+    <symbol id="i-pencil" viewBox="0 0 24 24"><path d="m5 16.5-.8 4.3 4.3-.8L20 8.5a2.2 2.2 0 0 0-3.1-3.1z" /></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="3.8" y="4.5" width="16.4" height="4.4" rx="1.4" /><path d="M5.5 9v9.5h13V9M10 13h4" /></symbol>
+    <symbol id="i-fork" viewBox="0 0 24 24"><circle cx="7" cy="5.5" r="2.2" /><circle cx="7" cy="18.5" r="2.2" /><circle cx="17" cy="9" r="2.2" /><path d="M7 7.7v8.6M17 11.2c0 3.4-3 4.3-6.2 4.6" /></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V4.8h5V7M7 7l.9 12.2h8.2L17 7M10.5 10.5v5.5M13.5 10.5v5.5" /></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M8 4h8l-1.4 5 2.7 2.6v1.7h-5V20l-1.6 1.5V13.3h-5v-1.7L8.4 9z" /><path d="M12 4v9" /></symbol>
+    <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m9 12.5 6.2-6.2a3.2 3.2 0 0 1 4.5 4.5l-8 8a5 5 0 0 1-7.1-7.1l7.6-7.6" /></symbol>
+    <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H6M11 7l-5 5 5 5" /></symbol>
+  </svg>
+
+  <div id="app" class="app">
+    <div id="sidebarGestureRail" class="sidebar-gesture-rail" aria-hidden="true"></div>
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-head">
+        <div class="brand">
+          <svg class="brand-mark"><use href="#i-logo" /></svg>
+          <div>
+            <div class="brand-name">Codex Pad</div>
+            <div class="brand-sub">Remote control</div>
+          </div>
+        </div>
+        <button id="closeSidebarBtn" class="icon-btn only-narrow" aria-label="关闭侧栏"><svg class="icon"><use href="#i-x" /></svg></button>
+      </div>
+
+      <button id="newChatBtn" class="new-chat">
+        <svg class="icon"><use href="#i-plus" /></svg>
+        <span>新会话</span>
+        <kbd>⌘K</kbd>
+      </button>
+
+      <label class="search-box">
+        <svg class="icon"><use href="#i-search" /></svg>
+        <input id="searchInput" type="search" placeholder="搜索会话" autocomplete="off" spellcheck="false" />
+      </label>
+
+      <nav id="threadList" class="thread-list" aria-label="会话列表"></nav>
+
+      <div class="sidebar-foot">
+        <button id="connBtn" class="conn" title="连接状态">
+          <span id="connDot" class="dot"></span>
+          <span class="conn-copy">
+            <span id="connLabel">未连接</span>
+            <span id="connSub">点击配置</span>
+          </span>
+        </button>
+        <button id="settingsBtn" class="icon-btn" aria-label="设置"><svg class="icon"><use href="#i-settings" /></svg></button>
+      </div>
+    </aside>
+
+    <div id="scrim" class="scrim"></div>
+
+    <main class="main">
+      <header class="topbar">
+        <button id="menuBtn" class="icon-btn" type="button" aria-label="切换侧栏" aria-expanded="true" aria-controls="sidebar"><svg class="icon"><use href="#i-menu" /></svg></button>
+        <div class="title-wrap">
+          <h1 id="threadTitle">新会话</h1>
+          <p id="threadSub">连接到你的 Mac</p>
+        </div>
+        <div class="top-actions">
+          <span id="runPill" class="pill run hidden"><span class="spinner"></span><span>工作中</span></span>
+          <button id="hostBtn" class="chip host-chip" type="button" title="切换主机">
+            <svg class="icon"><use href="#i-wifi" /></svg>
+            <span id="hostChipText">主机</span>
+            <b id="hostOnlineCount" class="host-online-count">0</b>
+          </button>
+          <button id="modelBtn" class="chip" title="模型与推理强度">
+            <svg class="icon"><use href="#i-spark" /></svg>
+            <span id="modelChipText">默认模型</span>
+            <svg class="icon tiny"><use href="#i-chevron" /></svg>
+          </button>
+          <button id="moreBtn" class="icon-btn" aria-label="更多"><svg class="icon"><use href="#i-more" /></svg></button>
+        </div>
+      </header>
+
+      <div id="offlineBanner" class="offline-banner hidden">
+        <svg class="icon"><use href="#i-alert" /></svg>
+        <span id="offlineText">连接已断开，正在重连…</span>
+        <button id="reconnectBtn" class="text-btn">立即重连</button>
+      </div>
+      <div id="threadNotice" class="thread-notice hidden">
+        <svg class="icon"><use href="#i-alert" /></svg>
+        <span id="threadNoticeText"></span>
+        <button id="threadNewBtn" class="text-btn" type="button">新会话</button>
+        <button id="threadRetryBtn" class="text-btn" type="button">重新尝试</button>
+      </div>
+
+      <section id="timeline" class="timeline" aria-live="polite"></section>
+      <button id="scrollBottomBtn" class="scroll-bottom hidden" type="button" aria-label="回到最新消息">
+        <svg class="icon"><use href="#i-chevron" /></svg>
+      </button>
+
+      <div class="composer-wrap">
+        <div id="attachmentStrip" class="attachment-strip hidden"></div>
+        <div id="approvalHint" class="approval-hint hidden"></div>
+        <div class="composer">
+          <button id="attachBtn" class="icon-btn attach" aria-label="添加图片"><svg class="icon"><use href="#i-image" /></svg></button>
+          <textarea id="input" rows="1" placeholder="让 Codex 构建、修复或解释…" enterkeyhint="send" spellcheck="false"></textarea>
+          <button id="sendBtn" class="send-btn" aria-label="发送"><svg class="icon"><use href="#i-send" /></svg></button>
+        </div>
+        <div class="composer-meta">
+          <button id="cwdChip" class="meta-chip" title="工作区"><svg class="icon tiny"><use href="#i-terminal" /></svg><span>工作区</span></button>
+          <button id="approvalChip" class="meta-chip" title="审批策略"><svg class="icon tiny"><use href="#i-check" /></svg><span>按需审批</span></button>
+          <button id="sandboxChip" class="meta-chip" title="沙箱"><span>读写沙箱</span></button>
+          <span class="meta-spacer"></span>
+          <span id="connMini" class="conn-mini"><span class="dot"></span><span>离线</span></span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <div id="moreMenu" class="popover hidden" role="menu">
+    <button data-action="rename" role="menuitem"><svg class="icon"><use href="#i-pencil" /></svg>重命名</button>
+    <button data-action="fork" role="menuitem"><svg class="icon"><use href="#i-fork" /></svg>分叉会话</button>
+    <button data-action="copy-id" role="menuitem"><svg class="icon"><use href="#i-copy" /></svg>复制会话 ID</button>
+    <button data-action="archive" role="menuitem"><svg class="icon"><use href="#i-archive" /></svg>归档</button>
+    <div class="popover-sep"></div>
+    <button data-action="settings" role="menuitem"><svg class="icon"><use href="#i-settings" /></svg>设置</button>
+  </div>
+
+  <dialog id="settingsDialog" class="sheet">
+    <form method="dialog" class="sheet-inner">
+      <div class="sheet-head">
+        <h2>设置</h2>
+        <button class="icon-btn" value="close" aria-label="关闭"><svg class="icon"><use href="#i-x" /></svg></button>
+      </div>
+      <div class="sheet-body">
+        <section class="section">
+          <h3>连接</h3>
+          <div class="status-card">
+            <div class="status-line"><span id="setConnDot" class="dot"></span><strong id="setConnName">未连接</strong></div>
+            <div id="setConnMeta" class="muted small">—</div>
+            <div class="button-row">
+              <button type="button" id="setReconnect" class="btn ghost"><svg class="icon"><use href="#i-refresh" /></svg>重新连接</button>
+              <button type="button" id="setCopyLink" class="btn ghost"><svg class="icon"><use href="#i-copy" /></svg>复制配对链接</button>
+            </div>
+          </div>
+          <div class="host-list" id="hostList"></div>
+          <button type="button" id="addHostBtn" class="btn ghost block add-host"><svg class="icon"><use href="#i-plus" /></svg>添加远程主机</button>
+          <label class="field">
+            <span>当前主机 Access Token</span>
+            <input id="setToken" type="password" autocomplete="off" spellcheck="false" />
+          </label>
+          <div class="button-row">
+            <button type="button" id="setForget" class="btn danger-ghost">在此设备上忘记 Token</button>
+          </div>
+        </section>
+
+        <section class="section">
+          <h3>主机 API</h3>
+          <p class="hint api-intro">直接修改主机上的 <code>~/.codex/config.toml</code>。保存前会自动备份配置。</p>
+          <div class="status-card compact-card">
+            <div class="status-line"><strong id="apiSummary">读取中…</strong></div>
+            <div id="apiDetail" class="muted small">连接后可读取</div>
+          </div>
+          <label class="field">
+            <span>Provider ID</span>
+            <input id="apiProviderId" type="text" autocomplete="off" spellcheck="false" placeholder="deepseek" list="providerIdOptions" />
+            <datalist id="providerIdOptions"></datalist>
+          </label>
+          <label class="field">
+            <span>显示名称</span>
+            <input id="apiProviderName" type="text" autocomplete="off" spellcheck="false" placeholder="DeepSeek" />
+          </label>
+          <label class="field">
+            <span>Base URL</span>
+            <input id="apiBaseUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.deepseek.com/" />
+          </label>
+          <label class="field">
+            <span>API Key</span>
+            <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="留空则不修改" />
+          </label>
+          <label class="field">
+            <span>Wire API</span>
+            <select id="apiWire">
+              <option value="responses">responses（当前 Codex 支持）</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>默认模型</span>
+            <input id="apiModel" type="text" autocomplete="off" spellcheck="false" placeholder="deepseek-chat" list="apiModelOptions" />
+            <datalist id="apiModelOptions"></datalist>
+          </label>
+          <div class="button-row">
+            <button type="button" id="apiSave" class="btn primary">备份并保存</button>
+            <button type="button" id="apiReload" class="btn ghost">读取当前配置</button>
+          </div>
+          <div class="button-row">
+            <button type="button" id="apiPresetDeepSeek" class="btn ghost">DeepSeek 预设</button>
+            <button type="button" id="apiPresetOpenAI" class="btn ghost">OpenAI 兼容预设</button>
+          </div>
+          <p class="hint" id="apiNote">对“新会话”生效。当前会话可以新建一个继续使用新 API。</p>
+        </section>
+
+        <section class="section">
+          <h3>默认模型</h3>
+          <label class="field">
+            <span>模型</span>
+            <select id="modelSelect"></select>
+          </label>
+          <label class="field">
+            <span>推理强度</span>
+            <select id="effortSelect"></select>
+          </label>
+          <p class="hint">对当前会话的下一条消息生效。</p>
+        </section>
+
+        <section class="section">
+          <h3>权限</h3>
+          <label class="field">
+            <span>审批策略</span>
+            <select id="approvalSelect">
+              <option value="on-request">按需审批（推荐）</option>
+              <option value="never">从不询问</option>
+              <option value="untrusted">仅可信操作自动通过</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>沙箱</span>
+            <select id="sandboxSelect">
+              <option value="workspace-write">读写工作区（推荐）</option>
+              <option value="read-only">只读</option>
+              <option value="danger-full-access">完全访问（危险）</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>工作区路径</span>
+            <input id="cwdInput" type="text" autocomplete="off" spellcheck="false" placeholder="/Users/you/code/project" />
+          </label>
+          <p class="hint">工作区、审批策略和沙箱对“新会话”生效。</p>
+        </section>
+
+        <section class="section">
+          <h3>外观</h3>
+          <div class="segmented" id="themeSegment">
+            <button type="button" data-theme-value="white">白色</button>
+            <button type="button" data-theme-value="cream">米色</button>
+            <button type="button" data-theme-value="dark">深色</button>
+          </div>
+          <label class="toggle-row">
+            <span>回车发送</span>
+            <input id="enterToggle" type="checkbox" />
+          </label>
+        </section>
+
+        <section class="section about">
+          <h3>关于</h3>
+          <p class="muted small">Codex Pad 0.1 · 通过 Codex app-server 协议直连你的主机。所有推理与文件操作都在主机上执行，iPad 只是遥控器。</p>
+        </section>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="approvalDialog" class="sheet approval-sheet"></dialog>
+
+  <dialog id="confirmDialog" class="sheet small-sheet confirm-sheet">
+    <form method="dialog" class="sheet-inner">
+      <div class="sheet-head"><h2 id="confirmTitle">确认操作</h2></div>
+      <div class="sheet-body"><p id="confirmMessage"></p></div>
+      <div class="sheet-foot">
+        <button class="btn ghost" value="cancel">取消</button>
+        <button class="btn danger-ghost" value="confirm" id="confirmAccept">确定</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="renameDialog" class="sheet small-sheet">
+    <form method="dialog" class="sheet-inner" id="renameForm">
+      <div class="sheet-head"><h2>重命名会话</h2></div>
+      <div class="sheet-body">
+        <label class="field"><span>名称</span><input id="renameInput" type="text" autocomplete="off" /></label>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn ghost" value="cancel">取消</button>
+        <button class="btn primary" value="save" id="renameSave">保存</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="hostDialog" class="sheet small-sheet">
+    <form method="dialog" class="sheet-inner" id="hostForm">
+      <div class="sheet-head"><h2 id="hostDialogTitle">添加远程主机</h2></div>
+      <div class="sheet-body">
+        <input id="hostId" type="hidden" />
+        <label class="field"><span>名称</span><input id="hostName" type="text" autocomplete="off" placeholder="实验室服务器" /></label>
+        <label class="field"><span>地址</span><input id="hostUrl" type="text" autocomplete="off" spellcheck="false" placeholder="https://my-mac.tailnet.ts.net" /></label>
+        <label class="field"><span>Access Token</span><input id="hostToken" type="password" autocomplete="off" spellcheck="false" /></label>
+        <p class="hint">在远程主机运行 Codex Pad bridge 后，把终端打印的地址和 Token 填进来。推荐用 Tailscale 或 Cloudflare Tunnel 提供 HTTPS。</p>
+      </div>
+      <div class="sheet-foot">
+        <button class="btn ghost" value="cancel">取消</button>
+        <button class="btn primary" value="save">保存并连接</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="toasts" class="toasts" aria-live="assertive"></div>
+
+  <div id="gate" class="gate hidden">
+    <div class="gate-card">
+      <svg class="gate-mark"><use href="#i-logo" /></svg>
+      <h1>连接你的 Codex</h1>
+      <p class="gate-sub">在 Mac 或远程服务器上运行 <code>npm start</code>，然后用 iPad 打开它给出的链接，或手动粘贴访问 Token。</p>
+      <div id="gateHosts" class="host-list gate-hosts"></div>
+      <label class="field">
+        <span>主机地址</span>
+        <input id="gateUrl" type="text" autocomplete="off" spellcheck="false" placeholder="http://your-host:8787" />
+      </label>
+      <label class="field">
+        <span>访问 Token</span>
+        <input id="gateToken" type="password" autocomplete="off" spellcheck="false" placeholder="粘贴 token…" />
+      </label>
+      <button id="gateConnect" class="btn primary block">连接</button>
+      <p id="gateError" class="gate-error hidden"></p>
+      <div class="gate-help">
+        <p>在主机上运行：</p>
+        <pre class="gate-code">cd ipad-codex
+npm start</pre>
+        <p>然后用 iPad 扫描终端里的二维码。</p>
+      </div>
+    </div>
+  </div>
+
+  <input id="photoInput" type="file" accept="image/*" multiple hidden />
+  <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden />
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
