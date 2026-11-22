@@ -91,8 +91,6 @@ const els = {
   apiModel: $("#apiModel"),
   apiSave: $("#apiSave"),
   apiReload: $("#apiReload"),
-  apiPresetDeepSeek: $("#apiPresetDeepSeek"),
-  apiPresetOpenAI: $("#apiPresetOpenAI"),
   apiNote: $("#apiNote"),
   providerIdOptions: $("#providerIdOptions"),
   apiModelOptions: $("#apiModelOptions"),
@@ -2060,8 +2058,6 @@ function bindEvents() {
   }
   els.apiReload.addEventListener("click", () => loadHostConfig().catch((error) => setApiNote(error.message, true)));
   els.apiSave.addEventListener("click", saveHostConfig);
-  els.apiPresetDeepSeek.addEventListener("click", () => applyApiPreset("deepseek"));
-  els.apiPresetOpenAI.addEventListener("click", () => applyApiPreset("openai"));
 
   els.searchInput.addEventListener("input", () => {
     state.search = els.searchInput.value;
@@ -2922,24 +2918,6 @@ async function saveHostConfig() {
 function setApiNote(text, bad = false) {
   els.apiNote.textContent = text;
   els.apiNote.style.color = bad ? "var(--bad)" : "";
-}
-
-function applyApiPreset(kind) {
-  if (kind === "deepseek") {
-    els.apiProviderId.value = "deepseek";
-    els.apiProviderName.value = "DeepSeek";
-    els.apiBaseUrl.value = "https://api.deepseek.com/";
-    els.apiWire.value = "responses";
-    if (!els.apiModel.value) els.apiModel.value = "deepseek-chat";
-    setApiNote("DeepSeek 预设：填写 API Key 后保存。");
-  }
-  if (kind === "openai") {
-    els.apiProviderId.value = "custom";
-    els.apiProviderName.value = "Custom API";
-    els.apiBaseUrl.value = "https://api.openai.com/v1";
-    els.apiWire.value = "responses";
-    setApiNote("OpenAI 兼容预设：适用于任何兼容 Responses/Chat 的网关。");
-  }
 }
 
 /* ------------------------------------------------------------------ */

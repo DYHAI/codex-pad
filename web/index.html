@@ -219,16 +219,16 @@
           </div>
           <label class="field">
             <span>Provider ID</span>
-            <input id="apiProviderId" type="text" autocomplete="off" spellcheck="false" placeholder="deepseek" list="providerIdOptions" />
+            <input id="apiProviderId" type="text" autocomplete="off" spellcheck="false" placeholder="provider-id" list="providerIdOptions" />
             <datalist id="providerIdOptions"></datalist>
           </label>
           <label class="field">
             <span>显示名称</span>
-            <input id="apiProviderName" type="text" autocomplete="off" spellcheck="false" placeholder="DeepSeek" />
+            <input id="apiProviderName" type="text" autocomplete="off" spellcheck="false" placeholder="My Provider" />
           </label>
           <label class="field">
             <span>Base URL</span>
-            <input id="apiBaseUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.deepseek.com/" />
+            <input id="apiBaseUrl" type="url" autocomplete="off" spellcheck="false" placeholder="https://api.example.com/v1" />
           </label>
           <label class="field">
             <span>API Key</span>
@@ -242,16 +242,12 @@
           </label>
           <label class="field">
             <span>默认模型</span>
-            <input id="apiModel" type="text" autocomplete="off" spellcheck="false" placeholder="deepseek-chat" list="apiModelOptions" />
+            <input id="apiModel" type="text" autocomplete="off" spellcheck="false" placeholder="model-name" list="apiModelOptions" />
             <datalist id="apiModelOptions"></datalist>
           </label>
           <div class="button-row">
             <button type="button" id="apiSave" class="btn primary">备份并保存</button>
             <button type="button" id="apiReload" class="btn ghost">读取当前配置</button>
-          </div>
-          <div class="button-row">
-            <button type="button" id="apiPresetDeepSeek" class="btn ghost">DeepSeek 预设</button>
-            <button type="button" id="apiPresetOpenAI" class="btn ghost">OpenAI 兼容预设</button>
           </div>
           <p class="hint" id="apiNote">对“新会话”生效。当前会话可以新建一个继续使用新 API。</p>
         </section>
