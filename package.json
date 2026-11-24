@@ -11,6 +11,7 @@
     "start": "node server/index.js",
     "start:local": "node server/index.js --host 127.0.0.1",
     "link": "node scripts/link.mjs",
+    "library": "node scripts/library.mjs",
     "service": "node scripts/install-service.mjs",
     "test": "node --test tests/*.test.js",
     "spike": "node scripts/spike.mjs"

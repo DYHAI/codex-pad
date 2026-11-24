@@ -12,6 +12,8 @@ const els = {
   threadList: $("#threadList"),
   searchInput: $("#searchInput"),
   newChatBtn: $("#newChatBtn"),
+  libraryBtn: $("#libraryBtn"),
+  libraryCount: $("#libraryCount"),
   closeSidebarBtn: $("#closeSidebarBtn"),
   menuBtn: $("#menuBtn"),
   settingsBtn: $("#settingsBtn"),
@@ -47,6 +49,46 @@ const els = {
   cwdChip: $("#cwdChip"),
   approvalChip: $("#approvalChip"),
   sandboxChip: $("#sandboxChip"),
+  metricsChip: $("#metricsChip"),
+  metricsCpuInline: $("#metricsCpuInline"),
+  metricsGpuInline: $("#metricsGpuInline"),
+  metricsDialog: $("#metricsDialog"),
+  metricsHostName: $("#metricsHostName"),
+  metricsCpuValue: $("#metricsCpuValue"),
+  metricsCpuPower: $("#metricsCpuPower"),
+  metricsCpuMeter: $("#metricsCpuMeter"),
+  metricsCpuChart: $("#metricsCpuChart"),
+  metricsGpuName: $("#metricsGpuName"),
+  metricsGpuValue: $("#metricsGpuValue"),
+  metricsGpuPower: $("#metricsGpuPower"),
+  metricsGpuMeter: $("#metricsGpuMeter"),
+  metricsGpuChart: $("#metricsGpuChart"),
+  metricsGpuExtra: $("#metricsGpuExtra"),
+  metricsUpdatedAt: $("#metricsUpdatedAt"),
+  libraryDialog: $("#libraryDialog"),
+  libraryCloseBtn: $("#libraryCloseBtn"),
+  librarySearchInput: $("#librarySearchInput"),
+  libraryAddLinkBtn: $("#libraryAddLinkBtn"),
+  libraryUploadBtn: $("#libraryUploadBtn"),
+  libraryPdfInput: $("#libraryPdfInput"),
+  libraryLinkForm: $("#libraryLinkForm"),
+  libraryUrlInput: $("#libraryUrlInput"),
+  libraryTitleInput: $("#libraryTitleInput"),
+  libraryTagsInput: $("#libraryTagsInput"),
+  libraryLinkCancel: $("#libraryLinkCancel"),
+  libraryList: $("#libraryList"),
+  libraryDetail: $("#libraryDetail"),
+  libraryTypeBadge: $("#libraryTypeBadge"),
+  libraryDetailTitle: $("#libraryDetailTitle"),
+  libraryDetailMeta: $("#libraryDetailMeta"),
+  libraryAbstract: $("#libraryAbstract"),
+  libraryReadBtn: $("#libraryReadBtn"),
+  libraryDeleteBtn: $("#libraryDeleteBtn"),
+  libraryEditTitle: $("#libraryEditTitle"),
+  libraryEditAuthors: $("#libraryEditAuthors"),
+  libraryEditTags: $("#libraryEditTags"),
+  libraryNotes: $("#libraryNotes"),
+  librarySaveState: $("#librarySaveState"),
   toasts: $("#toasts"),
   settingsDialog: $("#settingsDialog"),
   approvalDialog: $("#approvalDialog"),
@@ -100,6 +142,8 @@ const els = {
   sandboxSelect: $("#sandboxSelect"),
   cwdInput: $("#cwdInput"),
   themeSegment: $("#themeSegment"),
+  fontSizeSlider: $("#fontSizeSlider"),
+  fontSizeValue: $("#fontSizeValue"),
   enterToggle: $("#enterToggle"),
 };
 
@@ -117,6 +161,7 @@ const defaultSettings = {
   hosts: [],
   activeHostId: null,
   theme: "cream",
+  fontScale: 1,
   enterToSend: true,
   ...defaultSession(),
 };
@@ -152,6 +197,15 @@ const state = {
   refreshingThreads: null,
   sending: false,
   booted: false,
+  metrics: null,
+  metricsHostId: null,
+  metricsTimer: null,
+  metricsHistory: { cpu: [], gpu: [] },
+  libraryItems: [],
+  librarySelectedId: null,
+  librarySearch: "",
+  librarySaveTimer: null,
+  libraryEnriching: new Set(),
 };
 
 const THREAD_ACTION_WIDTH = 204;
@@ -166,6 +220,7 @@ let menuPointerHandledAt = 0;
 let scrollPointerHandledAt = 0;
 let sidebarTouchGesture = null;
 const localMediaCache = new Map();
+window.codexPadArchiveLink = archiveLibraryUrlFromNative;
 
 init();
 
@@ -174,6 +229,7 @@ function init() {
   state.settings = normalizeSettings(loadSettings());
   if (hashToken) applyPairingToken(hashToken);
   applyTheme();
+  applyFontScale();
   bindEvents();
   updateSidebarToggleState();
   populateSettings();
@@ -315,6 +371,8 @@ async function onReady(hostId = activeHost()?.id) {
 
   await Promise.allSettled([loadModels(hostId), loadThreads(hostId)]);
   if (activeHost()?.id !== hostId) return;
+  startMetricsPolling(hostId);
+  loadLibrary(hostId, { silent: true }).catch(() => {});
   updateComposerMeta();
   renderHostList();
   if (els.settingsDialog.open) loadHostConfig().catch(() => {});
@@ -344,6 +402,7 @@ function scheduleReconnect(hostId) {
 }
 
 function setConnection(kind, message = "") {
+  if (kind !== "ready" && state.metricsHostId) stopMetricsPolling();
   state.connection = kind;
   const map = {
     idle: { dot: "", label: "未连接", sub: "点击配置", mini: "离线" },
@@ -472,7 +531,7 @@ function fetchThreadSnapshot(hostId, threadId, limit = THREAD_HISTORY_LIMIT) {
       threadId,
       limit,
       sortDirection: "desc",
-      itemsView: "summary",
+      itemsView: limit >= THREAD_HISTORY_LIMIT ? "full" : "summary",
     }),
   ]).then(([read, page]) => {
     const snapshot = {
@@ -884,15 +943,18 @@ function upsertItem(item, turnId) {
   const existing = state.itemEls.get(item.id);
   if (existing) {
     existing.item = item;
-    paintItem(existing);
+    if (!paintItem(existing)) paintProcessItem(existing);
     if (isVisibleFinalAnswer(item)) hideTurnTransitions(turnId);
     return existing;
   }
   const entry = { item, turnId, el: document.createElement("div") };
-  paintItem(entry);
   state.itemEls.set(item.id, entry);
   const turnEl = ensureTurnElement({ id: turnId });
-  turnEl.appendChild(entry.el);
+  if (isProcessItem(item)) appendProcessItem(turnEl, entry);
+  else if (isVisibleChatItem(item, turnId)) {
+    paintItem(entry);
+    turnEl.appendChild(entry.el);
+  } else entry.el.classList.add("hidden");
   if (isVisibleFinalAnswer(item)) hideTurnTransitions(turnId);
   maybeScroll();
   return entry;
@@ -921,7 +983,10 @@ function renderTimeline() {
     const turnEl = document.createElement("div");
     turnEl.className = "turn";
     turnEl.dataset.turnId = turn.id;
-    for (const item of turn.items) turnEl.appendChild(renderItemEl(item, turn.id));
+    for (const item of turn.items) {
+      const element = renderItemEl(item, turn.id, turnEl);
+      if (element) turnEl.appendChild(element);
+    }
     els.timeline.appendChild(turnEl);
     hideTurnTransitions(turn.id);
   }
@@ -968,10 +1033,15 @@ function ensureTurnElement(turn) {
   return turnEl;
 }
 
-function renderItemEl(item, turnId) {
+function renderItemEl(item, turnId, turnEl) {
   const entry = { item, turnId, el: document.createElement("div") };
-  paintItem(entry);
   state.itemEls.set(item.id, entry);
+  if (isProcessItem(item)) {
+    appendProcessItem(turnEl, entry);
+    return null;
+  }
+  if (!isVisibleChatItem(item, turnId)) return null;
+  paintItem(entry);
   return entry.el;
 }
 
@@ -982,21 +1052,23 @@ function paintItem(entry) {
 
   if (!isVisibleChatItem(item, entry.turnId)) {
     entry.el.classList.add("hidden");
-    return;
+    return false;
   }
 
   switch (item.type) {
     case "userMessage": paintUser(entry); break;
     case "agentMessage": paintAgent(entry); break;
-    default: entry.el.classList.add("hidden"); break;
+    default:
+      entry.el.classList.add("hidden");
+      return false;
   }
+  return true;
 }
 
 function isVisibleChatItem(item, turnId) {
   if (item.type === "userMessage") return true;
   if (item.type !== "agentMessage") return false;
-  if (item.phase === "final_answer") return true;
-  return !turnHasVisibleFinalAnswer(turnId);
+  return item.phase === "final_answer";
 }
 
 function isVisibleFinalAnswer(item) {
@@ -1013,15 +1085,134 @@ function turnHasVisibleFinalAnswer(turnId) {
 }
 
 function hideTurnTransitions(turnId) {
-  if (!turnHasVisibleFinalAnswer(turnId)) return;
-  for (const entry of state.itemEls.values()) {
-    if (
-      entry.turnId === turnId &&
-      entry.item.type === "agentMessage" &&
-      entry.item.phase !== "final_answer"
-    ) {
-      entry.el.classList.add("hidden");
-    }
+  updateProcessSummary(els.timeline.querySelector(`.turn[data-turn-id="${CSS.escape(turnId)}"]`));
+}
+
+function isProcessItem(item) {
+  if (item.type === "agentMessage") return item.phase !== "final_answer";
+  return [
+    "commandExecution",
+    "fileChange",
+    "plan",
+    "mcpToolCall",
+    "dynamicToolCall",
+    "webSearch",
+    "error",
+  ].includes(item.type);
+}
+
+function ensureProcessCard(turnEl) {
+  let card = turnEl?.querySelector(".process-card");
+  if (card) return card;
+  card = document.createElement("details");
+  card.className = "process-card";
+  card.open = false;
+  card.innerHTML = `
+    <summary>
+      <svg class="icon"><use href="#i-brain" /></svg>
+      <strong>执行过程</strong>
+      <span class="process-summary">准备中…</span>
+      <svg class="icon process-chevron"><use href="#i-chevron" /></svg>
+    </summary>
+    <div class="process-steps"></div>`;
+  const finalMessage = turnEl?.querySelector(".msg-final");
+  if (finalMessage) turnEl.insertBefore(card, finalMessage);
+  else turnEl?.appendChild(card);
+  return card;
+}
+
+function appendProcessItem(turnEl, entry) {
+  if (!turnEl) return;
+  const card = ensureProcessCard(turnEl);
+  const steps = card.querySelector(".process-steps");
+  entry.el.className = "process-step";
+  steps.appendChild(entry.el);
+  paintProcessItem(entry);
+  updateProcessSummary(turnEl);
+}
+
+function paintProcessItem(entry) {
+  const view = processItemView(entry.item);
+  if (!view) {
+    entry.el.classList.add("hidden");
+    return;
+  }
+  entry.el.className = `process-step${view.kind === "error" ? " error" : ""}`;
+  entry.el.innerHTML = `
+    <svg class="icon"><use href="${view.icon}" /></svg>
+    <div class="process-step-copy"><strong>${esc(view.label)}</strong>${view.html}</div>
+    <span class="process-step-status">${esc(view.status || "")}</span>`;
+  updateProcessSummary(entry.el.closest(".turn"));
+}
+
+function processItemView(item) {
+  if (item.type === "agentMessage") {
+    return {
+      kind: "progress",
+      icon: "#i-spark",
+      label: "进度",
+      html: `<span>${esc(item.text || "正在处理…")}</span>`,
+    };
+  }
+  if (item.type === "commandExecution") {
+    const status = commandStatus(item);
+    return {
+      kind: "command",
+      icon: "#i-terminal",
+      label: "命令",
+      html: `<code>${esc(String(item.command || "执行命令").slice(0, 220))}</code>`,
+      status: status.label,
+    };
+  }
+  if (item.type === "fileChange") {
+    return {
+      kind: "file",
+      icon: "#i-file",
+      label: "文件变更",
+      html: `<span>修改 ${(item.changes || []).length} 个文件</span>`,
+      status: "完成",
+    };
+  }
+  if (item.type === "plan") {
+    return {
+      kind: "plan",
+      icon: "#i-check",
+      label: "计划",
+      html: `<span>${esc(String(item.text || "").slice(0, 260))}</span>`,
+    };
+  }
+  if (item.type === "webSearch") {
+    return {
+      kind: "search",
+      icon: "#i-search",
+      label: "搜索",
+      html: `<span>${esc(item.query || item.action?.query || "网页搜索")}</span>`,
+    };
+  }
+  if (item.type === "error") {
+    return {
+      kind: "error",
+      icon: "#i-alert",
+      label: "错误",
+      html: `<span>${esc(item.message || "执行过程中出现错误")}</span>`,
+    };
+  }
+  return {
+    kind: "tool",
+    icon: "#i-spark",
+    label: "工具",
+    html: `<span>${esc(item.tool || item.server || item.type)}</span>`,
+  };
+}
+
+function updateProcessSummary(turnEl) {
+  const card = turnEl?.querySelector(".process-card");
+  if (!card) return;
+  const steps = [...card.querySelectorAll(".process-step:not(.hidden)")];
+  const summary = card.querySelector(".process-summary");
+  if (summary) {
+    const latest = steps.at(-1)?.querySelector(".process-step-copy span, .process-step-copy code")?.textContent || "";
+    summary.textContent = `${steps.length} 个步骤${latest ? ` · ${latest.slice(0, 54)}` : ""}`;
   }
 }
 
@@ -1059,8 +1250,7 @@ function paintUser(entry) {
 
 function paintAgent(entry) {
   const { item } = entry;
-  entry.el.className = "item msg-assistant";
-  if (item.phase !== "final_answer") entry.el.classList.add("msg-transition");
+  entry.el.className = `item msg-assistant${item.phase === "final_answer" ? " msg-final" : ""}`;
   const body = document.createElement("div");
   body.className = "assistant-body";
   const md = document.createElement("div");
@@ -1257,6 +1447,10 @@ function paintGeneric(entry) {
 }
 
 function paintStreamingText(entry) {
+  if (entry.item.type === "agentMessage" && entry.item.phase !== "final_answer") {
+    paintProcessItem(entry);
+    return;
+  }
   if (!isVisibleChatItem(entry.item, entry.turnId)) return;
   const md = entry.el.querySelector(".md");
   if (!md) return paintAgent(entry);
@@ -1265,6 +1459,10 @@ function paintStreamingText(entry) {
 }
 
 function paintStreamingOutput(entry) {
+  if (isProcessItem(entry.item)) {
+    paintProcessItem(entry);
+    return;
+  }
   if (!isVisibleChatItem(entry.item, entry.turnId)) return;
   const pre = entry.el.querySelector("pre.code");
   if (!pre) return paintCommand(entry);
@@ -1282,6 +1480,10 @@ function paintStreamingReasoning(entry) {
 }
 
 function paintStreamingPlan(entry) {
+  if (isProcessItem(entry.item)) {
+    paintProcessItem(entry);
+    return;
+  }
   if (!isVisibleChatItem(entry.item, entry.turnId)) return;
   const md = entry.el.querySelector(".md");
   if (!md) return paintPlan(entry);
@@ -1949,6 +2151,14 @@ function applyTheme() {
   if (meta) meta.content = theme === "white" ? "#f7f8fa" : theme === "cream" ? "#f3efe6" : "#0a0c11";
 }
 
+function applyFontScale() {
+  const scale = Math.max(0.85, Math.min(1.35, Number(state.settings.fontScale) || 1));
+  state.settings.fontScale = scale;
+  document.documentElement.style.setProperty("--ui-font-scale", scale.toFixed(2));
+  if (els.fontSizeSlider) els.fontSizeSlider.value = String(Math.round(scale * 100));
+  if (els.fontSizeValue) els.fontSizeValue.textContent = `${Math.round(scale * 100)}%`;
+}
+
 /* ------------------------------------------------------------------ */
 /* Attachments                                                         */
 /* ------------------------------------------------------------------ */
@@ -2008,12 +2218,14 @@ function bindEvents() {
   els.scrim.addEventListener("click", closeDrawer);
   els.closeSidebarBtn.addEventListener("click", closeDrawer);
   els.newChatBtn.addEventListener("click", showNewChat);
+  bindInstantTap(els.libraryBtn, openLibrary);
   bindInstantTap(els.settingsBtn, openSettings);
   bindInstantTap(els.modelBtn, openSettings);
   bindInstantTap(els.hostBtn, openSettings);
   bindInstantTap(els.cwdChip, openSettings);
   bindInstantTap(els.approvalChip, openSettings);
   bindInstantTap(els.sandboxChip, openSettings);
+  bindInstantTap(els.metricsChip, openMetricsDialog);
   bindInstantTap(els.connBtn, openSettings);
   els.setReconnect.addEventListener("click", () => connect({ manual: true }));
   els.reconnectBtn.addEventListener("click", () => connect({ manual: true }));
@@ -2129,6 +2341,36 @@ function bindEvents() {
   els.settingsDialog.addEventListener("click", (event) => {
     if (event.target === els.settingsDialog) els.settingsDialog.close();
   });
+  els.metricsDialog.addEventListener("click", (event) => {
+    if (event.target === els.metricsDialog) els.metricsDialog.close();
+  });
+  els.libraryCloseBtn.addEventListener("click", () => els.libraryDialog.close());
+  els.libraryDialog.addEventListener("click", (event) => {
+    if (event.target === els.libraryDialog) els.libraryDialog.close();
+  });
+  els.libraryDialog.addEventListener("close", () => {
+    if (!state.librarySaveTimer) return;
+    clearTimeout(state.librarySaveTimer);
+    state.librarySaveTimer = null;
+    saveSelectedLibraryItem();
+  });
+  els.librarySearchInput.addEventListener("input", () => {
+    state.librarySearch = els.librarySearchInput.value.trim().toLowerCase();
+    renderLibrary();
+  });
+  els.libraryAddLinkBtn.addEventListener("click", () => {
+    els.libraryLinkForm.classList.toggle("hidden");
+    if (!els.libraryLinkForm.classList.contains("hidden")) els.libraryUrlInput.focus();
+  });
+  els.libraryLinkCancel.addEventListener("click", () => els.libraryLinkForm.classList.add("hidden"));
+  els.libraryLinkForm.addEventListener("submit", addLibraryLink);
+  els.libraryUploadBtn.addEventListener("click", () => els.libraryPdfInput.click());
+  els.libraryPdfInput.addEventListener("change", uploadLibraryPdf);
+  els.libraryReadBtn.addEventListener("click", openSelectedLibraryItem);
+  els.libraryDeleteBtn.addEventListener("click", deleteSelectedLibraryItem);
+  for (const input of [els.libraryEditTitle, els.libraryEditAuthors, els.libraryEditTags, els.libraryNotes]) {
+    input.addEventListener("input", scheduleLibrarySave);
+  }
   els.setToken.addEventListener("change", () => {
     const host = activeHost();
     if (!host) return;
@@ -2191,6 +2433,11 @@ function bindEvents() {
     saveSettings();
     applyTheme();
     updateThemeSegment();
+  });
+  els.fontSizeSlider.addEventListener("input", () => {
+    state.settings.fontScale = Number(els.fontSizeSlider.value) / 100;
+    applyFontScale();
+    saveSettings();
   });
 
   els.approvalDialog.addEventListener("click", (event) => {
@@ -2340,6 +2587,485 @@ function activateScrollToBottom(event) {
   els.scrollBottomBtn.classList.add("pressed");
   setTimeout(() => els.scrollBottomBtn.classList.remove("pressed"), 140);
   scrollToBottom(true);
+}
+
+function startMetricsPolling(hostId) {
+  stopMetricsPolling();
+  state.metricsHostId = hostId;
+  state.metrics = null;
+  state.metricsHistory = { cpu: [], gpu: [] };
+  updateMetricsUI();
+  pollHostMetrics(hostId);
+}
+
+function stopMetricsPolling() {
+  clearTimeout(state.metricsTimer);
+  state.metricsTimer = null;
+  state.metricsHostId = null;
+  state.metrics = null;
+  state.metricsHistory = { cpu: [], gpu: [] };
+  updateMetricsUI();
+}
+
+async function pollHostMetrics(hostId) {
+  if (state.metricsHostId !== hostId || activeHost()?.id !== hostId) return;
+  const host = activeHost();
+  if (connectionFor(hostId).status === "ready") {
+    try {
+      const response = await fetch(apiUrlFor(host.url, "/api/metrics"), {
+        headers: { "x-codexpad-token": host.token },
+      });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const metrics = await response.json();
+      if (state.metricsHostId !== hostId || activeHost()?.id !== hostId) return;
+      state.metrics = metrics;
+      if (Number.isFinite(metrics.cpu?.usage)) {
+        state.metricsHistory.cpu.push(metrics.cpu.usage);
+        state.metricsHistory.cpu = state.metricsHistory.cpu.slice(-30);
+      }
+      if (Number.isFinite(metrics.gpu?.utilization)) {
+        state.metricsHistory.gpu.push(metrics.gpu.utilization);
+        state.metricsHistory.gpu = state.metricsHistory.gpu.slice(-30);
+      }
+      updateMetricsUI();
+    } catch {
+      if (state.metricsHostId === hostId) updateMetricsUI();
+    }
+  }
+  if (state.metricsHostId === hostId) {
+    state.metricsTimer = setTimeout(() => pollHostMetrics(hostId), document.hidden ? 10000 : 2000);
+  }
+}
+
+function updateMetricsUI() {
+  if (!els.metricsChip) return;
+  const metrics = state.metrics;
+  const cpuUsage = metricNumber(metrics?.cpu?.usage);
+  const gpuUsage = metricNumber(metrics?.gpu?.utilization);
+  const available = state.metricsHostId && state.connection === "ready" && (cpuUsage !== null || gpuUsage !== null);
+  els.metricsChip.classList.toggle("hidden", !available);
+  if (!available) return;
+
+  const cpuPower = metricNumber(metrics?.cpu?.power);
+  const gpuPower = metricNumber(metrics?.gpu?.power);
+  els.metricsCpuInline.textContent = formatResource(cpuUsage, cpuPower);
+  els.metricsGpuInline.textContent = formatResource(gpuUsage, gpuPower);
+  const level = Math.max(cpuUsage ?? 0, gpuUsage ?? 0);
+  els.metricsChip.classList.toggle("warn", level >= 70 && level < 90);
+  els.metricsChip.classList.toggle("hot", level >= 90);
+
+  els.metricsHostName.textContent = activeHost()?.name || "当前主机";
+  els.metricsCpuValue.textContent = formatPercent(cpuUsage);
+  els.metricsCpuPower.textContent = formatPower(cpuPower);
+  updateResourceMeter(els.metricsCpuMeter, cpuUsage);
+  els.metricsGpuName.textContent = metrics?.gpu?.name || "GPU";
+  els.metricsGpuValue.textContent = formatPercent(gpuUsage);
+  els.metricsGpuPower.textContent = formatPower(gpuPower);
+  updateResourceMeter(els.metricsGpuMeter, gpuUsage);
+  els.metricsGpuExtra.textContent = formatGpuExtra(metrics?.gpu);
+  els.metricsUpdatedAt.textContent = metrics?.timestamp
+    ? `更新于 ${new Date(metrics.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+    : "等待数据";
+  renderMetricChart(els.metricsCpuChart, state.metricsHistory.cpu);
+  renderMetricChart(els.metricsGpuChart, state.metricsHistory.gpu);
+}
+
+function openMetricsDialog() {
+  updateMetricsUI();
+  els.metricsHostName.textContent = activeHost()?.name || "当前主机";
+  if (!els.metricsDialog.open) els.metricsDialog.showModal();
+}
+
+function metricNumber(value) {
+  return Number.isFinite(value) ? Number(value) : null;
+}
+
+function formatPercent(value) {
+  return value === null ? "—" : `${Math.round(value)}%`;
+}
+
+function formatPower(value) {
+  return value === null ? "—" : `${Math.round(value)}W`;
+}
+
+function formatResource(usage, power) {
+  return `${formatPercent(usage)} · ${formatPower(power)}`;
+}
+
+function updateResourceMeter(element, value) {
+  if (!element) return;
+  const amount = value === null ? 0 : Math.max(0, Math.min(100, value));
+  element.style.width = `${amount}%`;
+  element.classList.toggle("warn", amount >= 70 && amount < 90);
+  element.classList.toggle("hot", amount >= 90);
+}
+
+function formatGpuExtra(gpu) {
+  if (!gpu?.available) return "未检测到 GPU 传感器";
+  const parts = [];
+  if (gpu.count > 1) parts.push(`${gpu.count} GPUs`);
+  if (Number.isFinite(gpu.memoryUsed) && Number.isFinite(gpu.memoryTotal)) {
+    parts.push(`${(gpu.memoryUsed / 1024).toFixed(1)} / ${(gpu.memoryTotal / 1024).toFixed(1)} GB`);
+  }
+  if (Number.isFinite(gpu.temperature)) parts.push(`${Math.round(gpu.temperature)}°C`);
+  return parts.join(" · ") || "GPU";
+}
+
+function renderMetricChart(svg, values) {
+  if (!svg) return;
+  if (!values.length) {
+    svg.innerHTML = "";
+    return;
+  }
+  const points = values.map((value, index) => {
+    const x = values.length === 1 ? 100 : (index / (values.length - 1)) * 100;
+    const y = 29 - Math.max(0, Math.min(100, value)) * 0.27;
+    return `${x.toFixed(2)},${y.toFixed(2)}`;
+  }).join(" ");
+  svg.innerHTML = `<polyline points="${points}" />`;
+}
+
+async function loadLibrary(hostId = activeHost()?.id, { silent = false } = {}) {
+  const host = state.settings.hosts.find((entry) => entry.id === hostId);
+  if (!host) return [];
+  try {
+    const response = await fetch(apiUrlFor(host.url, "/api/library"), {
+      headers: { "x-codexpad-token": host.token },
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const body = await response.json();
+    if (activeHost()?.id !== hostId) return [];
+    state.libraryItems = Array.isArray(body.items) ? body.items : [];
+    updateLibraryCount();
+    if (els.libraryDialog.open) renderLibrary();
+    enrichUnresolvedLibraryItems(hostId);
+    return state.libraryItems;
+  } catch (error) {
+    if (!silent) toast(`读取文献库失败：${error.message}`, "bad");
+    if (els.libraryDialog.open) {
+      els.libraryList.innerHTML = `<div class="library-empty">文献库读取失败</div>`;
+    }
+    return [];
+  }
+}
+
+async function openLibrary() {
+  closeDrawer();
+  els.librarySearchInput.value = "";
+  state.librarySearch = "";
+  els.libraryLinkForm.classList.add("hidden");
+  els.libraryList.innerHTML = `<div class="library-empty">正在读取文献库…</div>`;
+  if (!els.libraryDialog.open) els.libraryDialog.showModal();
+  await loadLibrary();
+}
+
+function updateLibraryCount() {
+  if (els.libraryCount) els.libraryCount.textContent = String(state.libraryItems.length);
+}
+
+function renderLibrary() {
+  const query = state.librarySearch;
+  const items = state.libraryItems.filter((item) => {
+    if (!query) return true;
+    return `${item.title || ""} ${item.authors || ""} ${(item.tags || []).join(" ")}`.toLowerCase().includes(query);
+  });
+  els.libraryList.innerHTML = "";
+  if (!items.length) {
+    const empty = document.createElement("div");
+    empty.className = "library-empty";
+    empty.textContent = query ? "没有匹配的文献" : "还没有归档文献";
+    els.libraryList.appendChild(empty);
+  }
+  const selectedId = items.some((item) => item.id === state.librarySelectedId)
+    ? state.librarySelectedId
+    : items[0]?.id || null;
+  state.librarySelectedId = selectedId;
+  for (const item of items) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `library-item${state.librarySelectedId === item.id ? " active" : ""}`;
+    button.dataset.libraryId = item.id;
+    const meta = [item.type === "pdf" ? "PDF" : "论文链接", item.authors, libraryDate(item.updatedAt)]
+      .filter(Boolean)
+      .join(" · ");
+    button.innerHTML = `
+      <strong>${esc(item.title || "未命名文献")}</strong>
+      <small>${esc(meta)}</small>
+      ${item.abstract ? `<small class="library-snippet">${esc(item.abstract.slice(0, 140))}</small>` : ""}
+      ${(item.tags || []).length ? `<span class="library-item-tags">${item.tags.map((tag) => `<span class="library-tag">${esc(tag)}</span>`).join("")}</span>` : ""}`;
+    button.addEventListener("click", () => selectLibraryItem(item.id));
+    els.libraryList.appendChild(button);
+  }
+  const selected = state.libraryItems.find((item) => item.id === state.librarySelectedId) || items[0];
+  if (selected) selectLibraryItem(selected.id, { rerenderList: false });
+  else {
+    state.librarySelectedId = null;
+    els.libraryDetail.classList.add("hidden");
+  }
+}
+
+function selectLibraryItem(id, { rerenderList = true } = {}) {
+  const item = state.libraryItems.find((entry) => entry.id === id);
+  if (!item) return;
+  state.librarySelectedId = id;
+  if (rerenderList) {
+    for (const row of els.libraryList.querySelectorAll(".library-item")) {
+      row.classList.toggle("active", row.dataset.libraryId === item.id);
+    }
+  }
+  els.libraryDetail.classList.remove("hidden");
+  els.libraryTypeBadge.textContent = item.type === "pdf" ? "PDF" : "论文链接";
+  els.libraryDetailTitle.textContent = item.title || "未命名文献";
+  els.libraryDetailMeta.textContent = [item.authors, item.publishedDate, item.type === "pdf" ? formatFileSize(item.size) : new URL(item.url).hostname, libraryDate(item.createdAt)]
+    .filter(Boolean)
+    .join(" · ");
+  els.libraryAbstract.textContent = item.abstract || "";
+  els.libraryEditTitle.value = item.title || "";
+  els.libraryEditAuthors.value = item.authors || "";
+  els.libraryEditTags.value = (item.tags || []).join(", ");
+  els.libraryNotes.value = item.notes || "";
+  els.librarySaveState.textContent = "自动保存";
+}
+
+async function enrichUnresolvedLibraryItems(hostId) {
+  const host = state.settings.hosts.find((entry) => entry.id === hostId);
+  if (!host) return;
+  const queue = state.libraryItems.filter((item) =>
+    item.type === "url" &&
+    !state.libraryEnriching.has(item.id) &&
+    (
+      Number(item.metadataVersion || 0) < 2 ||
+      (!item.metadataResolved && Date.now() - (item.metadataAttemptedAt || 0) > 10 * 60_000)
+    )
+  );
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < queue.length) {
+      const item = queue[cursor++];
+      state.libraryEnriching.add(item.id);
+      try {
+        const response = await fetch(apiUrlFor(host.url, "/api/library"), {
+          method: "POST",
+          headers: { "content-type": "application/json", "x-codexpad-token": host.token },
+          body: JSON.stringify({ id: item.id, refreshMetadata: true }),
+        });
+        if (!response.ok) continue;
+        const body = await response.json();
+        if (activeHost()?.id !== hostId) continue;
+        const index = state.libraryItems.findIndex((entry) => entry.id === item.id);
+        if (index >= 0) state.libraryItems[index] = body.item;
+        if (els.libraryDialog.open && !els.libraryDetail.contains(document.activeElement)) {
+          renderLibrary();
+        }
+      } catch {
+        // Metadata is optional; keep the archived URL if resolution fails.
+      } finally {
+        state.libraryEnriching.delete(item.id);
+      }
+    }
+  };
+  await Promise.all([worker(), worker()]);
+}
+
+function scheduleLibrarySave() {
+  const item = state.libraryItems.find((entry) => entry.id === state.librarySelectedId);
+  if (!item) return;
+  item.title = els.libraryEditTitle.value.trim();
+  item.authors = els.libraryEditAuthors.value.trim();
+  item.tags = els.libraryEditTags.value.split(",").map((tag) => tag.trim()).filter(Boolean);
+  item.notes = els.libraryNotes.value;
+  els.librarySaveState.textContent = "保存中…";
+  clearTimeout(state.librarySaveTimer);
+  state.librarySaveTimer = setTimeout(saveSelectedLibraryItem, 650);
+}
+
+async function saveSelectedLibraryItem() {
+  state.librarySaveTimer = null;
+  const item = state.libraryItems.find((entry) => entry.id === state.librarySelectedId);
+  const host = activeHost();
+  if (!item || !host) return;
+  try {
+    const response = await fetch(apiUrlFor(host.url, "/api/library"), {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-codexpad-token": host.token },
+      body: JSON.stringify({
+        id: item.id,
+        title: els.libraryEditTitle.value.trim(),
+        authors: els.libraryEditAuthors.value.trim(),
+        tags: els.libraryEditTags.value,
+        notes: els.libraryNotes.value,
+      }),
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const body = await response.json();
+    Object.assign(item, body.item);
+    els.librarySaveState.textContent = "已保存";
+    updateLibraryCount();
+    renderLibraryListOnly();
+  } catch (error) {
+    els.librarySaveState.textContent = "保存失败";
+    toast(`笔记保存失败：${error.message}`, "bad");
+  }
+}
+
+function renderLibraryListOnly() {
+  const selected = state.librarySelectedId;
+  const detailHidden = els.libraryDetail.classList.contains("hidden");
+  renderLibrary();
+  if (!detailHidden && selected) selectLibraryItem(selected, { rerenderList: false });
+}
+
+async function addLibraryLink(event) {
+  event.preventDefault();
+  const host = activeHost();
+  if (!host) return;
+  try {
+    const response = await fetch(apiUrlFor(host.url, "/api/library"), {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-codexpad-token": host.token },
+      body: JSON.stringify({
+        url: els.libraryUrlInput.value.trim(),
+        title: els.libraryTitleInput.value.trim(),
+        tags: els.libraryTagsInput.value,
+      }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+    els.libraryLinkForm.reset();
+    els.libraryLinkForm.classList.add("hidden");
+    await loadLibrary();
+    selectLibraryItem(body.item.id);
+    toast("论文链接已归档", "ok");
+  } catch (error) {
+    toast(`归档失败：${error.message}`, "bad");
+  }
+}
+
+async function archiveLibraryUrlFromNative(url) {
+  const host = activeHost();
+  if (!host) {
+    toast("请先连接 Codex 主机", "bad");
+    return "no-host";
+  }
+  try {
+    const response = await fetch(apiUrlFor(host.url, "/api/library"), {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-codexpad-token": host.token },
+      body: JSON.stringify({ url }),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+    await loadLibrary(host.id, { silent: true });
+    toast("链接已归档到文献库", "ok");
+    return "archived";
+  } catch (error) {
+    toast(`归档失败：${error.message}`, "bad");
+    return "error";
+  }
+}
+
+async function uploadLibraryPdf() {
+  const file = els.libraryPdfInput.files?.[0];
+  els.libraryPdfInput.value = "";
+  const host = activeHost();
+  if (!file || !host) return;
+  if (!file.name.toLowerCase().endsWith(".pdf")) {
+    toast("请选择 PDF 文件", "bad");
+    return;
+  }
+  els.libraryUploadBtn.disabled = true;
+  els.libraryUploadBtn.textContent = "上传中…";
+  try {
+    const query = new URLSearchParams({ filename: file.name });
+    const response = await fetch(apiUrlFor(host.url, `/api/library/upload?${query}`), {
+      method: "POST",
+      headers: { "content-type": "application/pdf", "x-codexpad-token": host.token },
+      body: file,
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+    await loadLibrary();
+    selectLibraryItem(body.item.id);
+    toast("PDF 已归档", "ok");
+  } catch (error) {
+    toast(`PDF 上传失败：${error.message}`, "bad");
+  } finally {
+    els.libraryUploadBtn.disabled = false;
+    els.libraryUploadBtn.textContent = "归档 PDF";
+  }
+}
+
+async function openSelectedLibraryItem() {
+  const item = state.libraryItems.find((entry) => entry.id === state.librarySelectedId);
+  const host = activeHost();
+  if (!item || !host) return;
+  try {
+    let target = item.url;
+    if (item.type === "pdf") {
+      if (item.readUrl && Number(item.readExpiresAt) > Date.now() + 5000) {
+        target = apiUrlFor(host.url, item.readUrl);
+        window.open(target, "_blank", "noopener,noreferrer");
+        markLibraryOpened(host, item.id);
+        return;
+      }
+      const response = await fetch(apiUrlFor(host.url, "/api/library/ticket"), {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-codexpad-token": host.token },
+        body: JSON.stringify({ id: item.id }),
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || `HTTP ${response.status}`);
+      target = apiUrlFor(host.url, body.url);
+    }
+    window.open(target, "_blank", "noopener,noreferrer");
+    markLibraryOpened(host, item.id);
+  } catch (error) {
+    toast(`打开文献失败：${error.message}`, "bad");
+  }
+}
+
+function markLibraryOpened(host, id) {
+  fetch(apiUrlFor(host.url, "/api/library"), {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-codexpad-token": host.token },
+      body: JSON.stringify({ id, lastOpenedAt: Date.now() }),
+    }).catch(() => {});
+}
+
+async function deleteSelectedLibraryItem() {
+  const item = state.libraryItems.find((entry) => entry.id === state.librarySelectedId);
+  const host = activeHost();
+  if (!item || !host) return;
+  if (!await askConfirm({
+    title: "删除文献？",
+    message: `“${item.title || "未命名文献"}”及对应笔记将从主机删除。`,
+    confirmLabel: "删除",
+    danger: true,
+  })) return;
+  try {
+    const response = await fetch(apiUrlFor(host.url, `/api/library/${encodeURIComponent(item.id)}`), {
+      method: "DELETE",
+      headers: { "x-codexpad-token": host.token },
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    state.libraryItems = state.libraryItems.filter((entry) => entry.id !== item.id);
+    state.librarySelectedId = null;
+    updateLibraryCount();
+    renderLibrary();
+    toast("文献已删除", "ok");
+  } catch (error) {
+    toast(error.message, "bad");
+  }
+}
+
+function libraryDate(value) {
+  if (!value) return "";
+  return new Date(value).toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+function formatFileSize(value) {
+  if (!Number.isFinite(value)) return "";
+  return value >= 1024 * 1024 ? `${(value / 1024 / 1024).toFixed(1)} MB` : `${Math.round(value / 1024)} KB`;
 }
 
 function openSettings() {
@@ -2561,6 +3287,14 @@ function restoreHostRuntime(hostId) {
   state.booted = runtime.booted;
   state.refreshingThreads = null;
   state.connection = connection.status;
+  stopMetricsPolling();
+  clearTimeout(state.librarySaveTimer);
+  state.libraryItems = [];
+  state.librarySelectedId = null;
+  state.librarySearch = "";
+  state.libraryEnriching.clear();
+  if (els.libraryDialog.open) els.libraryDialog.close();
+  updateLibraryCount();
   renderSidebar();
   renderTimeline();
   updateHeader();
@@ -3108,6 +3842,9 @@ function normalizeSettings(raw) {
   const settings = { ...defaultSettings, ...raw };
   if (settings.theme === "light" || settings.theme === "system") settings.theme = "cream";
   if (!["white", "cream", "dark"].includes(settings.theme)) settings.theme = "cream";
+  settings.fontScale = Number(settings.fontScale);
+  if (!Number.isFinite(settings.fontScale)) settings.fontScale = 1;
+  settings.fontScale = Math.max(0.85, Math.min(1.35, settings.fontScale));
   if (!Array.isArray(settings.hosts)) settings.hosts = [];
   if (!settings.hosts.length && settings.token) {
     settings.hosts.push(createHost(hostNameFromUrl(location.origin), location.origin, settings.token));
@@ -3181,9 +3918,7 @@ function uid() {
 
 function hostNameFromUrl(value) {
   try {
-    const hostname = new URL(value).hostname.replace(/\.local$/i, "");
-    if (hostname === "127.0.0.1" || hostname === "::1" || hostname === "localhost") return "Local host";
-    return hostname;
+    return new URL(value).hostname.replace(/\.local$/i, "");
   } catch {
     return "Codex 主机";
   }

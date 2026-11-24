@@ -13,12 +13,16 @@
   <script>
     (() => {
       let theme = "cream";
+      let fontScale = 1;
       try {
-        theme = JSON.parse(localStorage.getItem("codexpad.settings.v1") || "{}").theme || "cream";
+        const settings = JSON.parse(localStorage.getItem("codexpad.settings.v1") || "{}");
+        theme = settings.theme || "cream";
+        fontScale = Number(settings.fontScale) || 1;
       } catch {}
       if (theme === "light" || theme === "system") theme = "cream";
       const resolved = ["white", "cream", "dark"].includes(theme) ? theme : "cream";
       document.documentElement.dataset.theme = resolved;
+      document.documentElement.style.setProperty("--ui-font-scale", Math.max(0.85, Math.min(1.35, fontScale)).toFixed(2));
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) {
         meta.content = resolved === "white" ? "#f7f8fa" : resolved === "cream" ? "#f3efe6" : "#0a0c11";
@@ -28,7 +32,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=51" />
 </head>
 <body>
   <svg class="sprite" aria-hidden="true">
@@ -69,6 +73,7 @@
     <symbol id="i-fork" viewBox="0 0 24 24"><circle cx="7" cy="5.5" r="2.2" /><circle cx="7" cy="18.5" r="2.2" /><circle cx="17" cy="9" r="2.2" /><path d="M7 7.7v8.6M17 11.2c0 3.4-3 4.3-6.2 4.6" /></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M5 7h14M9.5 7V4.8h5V7M7 7l.9 12.2h8.2L17 7M10.5 10.5v5.5M13.5 10.5v5.5" /></symbol>
     <symbol id="i-pin" viewBox="0 0 24 24"><path d="M8 4h8l-1.4 5 2.7 2.6v1.7h-5V20l-1.6 1.5V13.3h-5v-1.7L8.4 9z" /><path d="M12 4v9" /></symbol>
+    <symbol id="i-book" viewBox="0 0 24 24"><path d="M4.5 5.5A2.5 2.5 0 0 1 7 3h5v16H7a2.5 2.5 0 0 0-2.5 2z" /><path d="M19.5 5.5A2.5 2.5 0 0 0 17 3h-5v16h5a2.5 2.5 0 0 1 2.5 2z" /></symbol>
     <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m9 12.5 6.2-6.2a3.2 3.2 0 0 1 4.5 4.5l-8 8a5 5 0 0 1-7.1-7.1l7.6-7.6" /></symbol>
     <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H6M11 7l-5 5 5 5" /></symbol>
   </svg>
@@ -91,6 +96,11 @@
         <svg class="icon"><use href="#i-plus" /></svg>
         <span>新会话</span>
         <kbd>⌘K</kbd>
+      </button>
+      <button id="libraryBtn" class="new-chat library-entry" type="button">
+        <svg class="icon"><use href="#i-book" /></svg>
+        <span>文献库</span>
+        <kbd id="libraryCount">0</kbd>
       </button>
 
       <label class="search-box">
@@ -166,6 +176,12 @@
           <button id="cwdChip" class="meta-chip" title="工作区"><svg class="icon tiny"><use href="#i-terminal" /></svg><span>工作区</span></button>
           <button id="approvalChip" class="meta-chip" title="审批策略"><svg class="icon tiny"><use href="#i-check" /></svg><span>按需审批</span></button>
           <button id="sandboxChip" class="meta-chip" title="沙箱"><span>读写沙箱</span></button>
+          <span class="meta-spacer"></span>
+          <button id="metricsChip" class="meta-chip metrics-chip hidden" type="button" title="主机资源">
+            <span class="metric-inline"><b>CPU</b><span id="metricsCpuInline">—</span></span>
+            <span class="metric-divider"></span>
+            <span class="metric-inline"><b>GPU</b><span id="metricsGpuInline">—</span></span>
+          </button>
           <span class="meta-spacer"></span>
           <span id="connMini" class="conn-mini"><span class="dot"></span><span>离线</span></span>
         </div>
@@ -297,6 +313,17 @@
             <button type="button" data-theme-value="cream">米色</button>
             <button type="button" data-theme-value="dark">深色</button>
           </div>
+          <div class="font-size-setting">
+            <div class="font-size-setting-head">
+              <span>字体大小</span>
+              <output id="fontSizeValue" for="fontSizeSlider">100%</output>
+            </div>
+            <div class="font-size-slider-row">
+              <span class="font-size-a small-a" aria-hidden="true">A</span>
+              <input id="fontSizeSlider" type="range" min="85" max="135" step="5" value="100" aria-label="调整所有文字大小" />
+              <span class="font-size-a large-a" aria-hidden="true">A</span>
+            </div>
+          </div>
           <label class="toggle-row">
             <span>回车发送</span>
             <input id="enterToggle" type="checkbox" />
@@ -312,6 +339,102 @@
   </dialog>
 
   <dialog id="approvalDialog" class="sheet approval-sheet"></dialog>
+
+  <dialog id="metricsDialog" class="sheet small-sheet metrics-sheet">
+    <form method="dialog" class="sheet-inner">
+      <div class="sheet-head">
+        <div>
+          <h2>主机资源</h2>
+          <p id="metricsHostName" class="metrics-host-name">当前主机</p>
+        </div>
+        <button class="icon-btn" value="close" aria-label="关闭"><svg class="icon"><use href="#i-x" /></svg></button>
+      </div>
+      <div class="sheet-body metrics-body">
+        <section class="resource-card">
+          <div class="resource-head"><span>CPU</span><strong id="metricsCpuValue">—</strong></div>
+          <div class="resource-meter"><span id="metricsCpuMeter"></span></div>
+          <div class="resource-meta"><span>功耗 <b id="metricsCpuPower">—</b></span><span id="metricsUpdatedAt">等待数据</span></div>
+          <svg id="metricsCpuChart" class="metrics-chart" viewBox="0 0 100 30" preserveAspectRatio="none"></svg>
+        </section>
+        <section class="resource-card">
+          <div class="resource-head"><span id="metricsGpuName">GPU</span><strong id="metricsGpuValue">—</strong></div>
+          <div class="resource-meter gpu"><span id="metricsGpuMeter"></span></div>
+          <div class="resource-meta"><span>功耗 <b id="metricsGpuPower">—</b></span><span id="metricsGpuExtra">—</span></div>
+          <svg id="metricsGpuChart" class="metrics-chart gpu" viewBox="0 0 100 30" preserveAspectRatio="none"></svg>
+        </section>
+        <p class="hint">使用率每 2 秒更新。CPU/GPU 功耗取决于主机提供的传感器，无法读取时显示为“—”。</p>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="libraryDialog" class="sheet library-sheet">
+    <div class="library-shell">
+      <div class="sheet-head">
+        <div>
+          <h2>文献库</h2>
+          <p class="metrics-host-name">论文链接、PDF 与阅读笔记</p>
+        </div>
+        <button id="libraryCloseBtn" class="icon-btn" type="button" aria-label="关闭">
+          <svg class="icon"><use href="#i-x" /></svg>
+        </button>
+      </div>
+      <div class="library-toolbar">
+        <label class="search-box library-search">
+          <svg class="icon"><use href="#i-search" /></svg>
+          <input id="librarySearchInput" type="search" placeholder="搜索标题、作者或标签" autocomplete="off" />
+        </label>
+        <button id="libraryAddLinkBtn" class="btn ghost" type="button">添加链接</button>
+        <button id="libraryUploadBtn" class="btn primary" type="button">归档 PDF</button>
+        <input id="libraryPdfInput" type="file" accept="application/pdf,.pdf" hidden />
+      </div>
+      <form id="libraryLinkForm" class="library-link-form hidden">
+        <label class="field"><span>论文链接</span><input id="libraryUrlInput" type="url" placeholder="https://..." autocomplete="off" /></label>
+        <div class="library-form-row">
+          <label class="field"><span>标题（可选）</span><input id="libraryTitleInput" type="text" autocomplete="off" /></label>
+          <label class="field"><span>标签（逗号分隔）</span><input id="libraryTagsInput" type="text" autocomplete="off" /></label>
+        </div>
+        <div class="library-form-actions">
+          <button id="libraryLinkCancel" class="btn ghost" type="button">取消</button>
+          <button class="btn primary" type="submit">归档链接</button>
+        </div>
+      </form>
+      <div class="library-layout">
+        <div id="libraryList" class="library-list"></div>
+        <section id="libraryDetail" class="library-detail hidden">
+          <div class="library-detail-head">
+            <div>
+              <span id="libraryTypeBadge" class="badge">论文</span>
+              <h3 id="libraryDetailTitle">选择一篇文献</h3>
+              <p id="libraryDetailMeta"></p>
+            </div>
+            <div class="library-detail-actions">
+              <button id="libraryReadBtn" class="btn primary" type="button">阅读</button>
+              <button id="libraryDeleteBtn" class="icon-btn" type="button" aria-label="删除文献">
+                <svg class="icon"><use href="#i-trash" /></svg>
+              </button>
+            </div>
+          </div>
+          <p id="libraryAbstract" class="library-abstract"></p>
+          <label class="field">
+            <span>标题</span>
+            <input id="libraryEditTitle" type="text" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>作者</span>
+            <input id="libraryEditAuthors" type="text" autocomplete="off" />
+          </label>
+          <label class="field">
+            <span>标签</span>
+            <input id="libraryEditTags" type="text" autocomplete="off" />
+          </label>
+          <label class="field library-notes-field">
+            <span>笔记 <small id="librarySaveState">自动保存</small></span>
+            <textarea id="libraryNotes" placeholder="记录问题、结论、实验想法…"></textarea>
+          </label>
+        </section>
+      </div>
+    </div>
+  </dialog>
 
   <dialog id="confirmDialog" class="sheet small-sheet confirm-sheet">
     <form method="dialog" class="sheet-inner">
@@ -343,7 +466,7 @@
       <div class="sheet-body">
         <input id="hostId" type="hidden" />
         <label class="field"><span>名称</span><input id="hostName" type="text" autocomplete="off" placeholder="实验室服务器" /></label>
-        <label class="field"><span>地址</span><input id="hostUrl" type="text" autocomplete="off" spellcheck="false" placeholder="https://my-mac.tailnet.ts.net" /></label>
+        <label class="field"><span>地址</span><input id="hostUrl" type="text" autocomplete="off" spellcheck="false" placeholder="https://codex-host.example.com" /></label>
         <label class="field"><span>Access Token</span><input id="hostToken" type="password" autocomplete="off" spellcheck="false" /></label>
         <p class="hint">在远程主机运行 Codex Pad bridge 后，把终端打印的地址和 Token 填进来。推荐用 Tailscale 或 Cloudflare Tunnel 提供 HTTPS。</p>
       </div>
@@ -364,7 +487,7 @@
       <div id="gateHosts" class="host-list gate-hosts"></div>
       <label class="field">
         <span>主机地址</span>
-        <input id="gateUrl" type="text" autocomplete="off" spellcheck="false" placeholder="http://your-host:8787" />
+        <input id="gateUrl" type="text" autocomplete="off" spellcheck="false" placeholder="http://codex-host.local:8787" />
       </label>
       <label class="field">
         <span>访问 Token</span>
@@ -384,6 +507,6 @@ npm start</pre>
   <input id="photoInput" type="file" accept="image/*" multiple hidden />
   <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden />
 
-  <script type="module" src="js/app.js"></script>
+  <script type="module" src="js/app.js?v=51"></script>
 </body>
 </html>

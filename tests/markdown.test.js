@@ -34,19 +34,19 @@ test("renders GitHub-style tables with alignment and safe cells", () => {
 });
 
 test("hides blocks that expose host-local absolute paths", () => {
-  const html = renderMarkdown("训练结果正常。\n\n当前训练入口在 [pipeline](/srv/demo/project/run.sh)。\n\n- 已完成：80 个模型\n- 日志在 `/mnt/demo/train.log`\n\n最终指标正常。");
+  const html = renderMarkdown("训练结果正常。\n\n当前训练入口在 [pipeline](/home/ding/project/run.sh)。\n\n- 已完成：80 个模型\n- 日志在 `/mnt/data/train.log`\n\n最终指标正常。");
   assert.match(html, /训练结果正常/);
   assert.match(html, /已完成：80 个模型/);
   assert.match(html, /最终指标正常/);
-  assert.doesNotMatch(html, /run\.sh|\/srv\/demo|\/mnt\/demo/);
+  assert.doesNotMatch(html, /run\.sh|\/home\/ding|\/mnt\/data/);
 });
 
 test("renders host-local videos and images instead of exposing paths", () => {
-  const html = renderMarkdown("[观看视频](/srv/demo/run/video.mp4)\n\n[查看最终帧](/srv/demo/run/final.png)");
+  const html = renderMarkdown("[观看视频](/home/ding/run/video.mp4)\n\n[查看最终帧](/home/ding/run/final.png)");
   assert.match(html, /class="chat-media chat-video"/);
   assert.match(html, /data-local-media-kind="video"/);
-  assert.match(html, /data-local-media-path="\/srv\/demo\/run\/video\.mp4"/);
+  assert.match(html, /data-local-media-path="\/home\/ding\/run\/video\.mp4"/);
   assert.match(html, /class="chat-media chat-image"/);
   assert.match(html, /data-local-media-kind="image"/);
-  assert.doesNotMatch(html, />\/srv\/demo\/run/);
+  assert.doesNotMatch(html, />\/home\/ding\/run/);
 });

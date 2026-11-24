@@ -14,8 +14,12 @@ Codex Pad 是一个面向 iPad 和 iPhone 的远程 Codex 客户端。设备负�
 - 长按会话重命名
 - Markdown 表格、本地图片和视频
 - 浅色、米色和深色主题
+- 全局字体大小滑杆，统一调整聊天、设置和各面板文字
 - 后台会话预加载
-- 命令、推理过程和内部工具调用默认不显示
+- 执行过程汇总为默认收起的可展开卡片，不展示内部推理或终端原始输出
+- 主界面实时显示主机 CPU、GPU 使用率和可用功耗传感器数据
+- 文献库支持论文链接与 PDF 归档、元数据解析、标签、阅读笔记和签名阅读链接
+- 外部论文链接可在 Safari 中打开，并可一键返回 Codex Pad
 - macOS `launchd` 与 Linux `systemd` 后台服务
 
 ## 架构
@@ -69,6 +73,21 @@ npm start -- --host 0.0.0.0 --port 8787 --cwd ~/projects
 启动后终端会显示包含 Token 的配对链接。将链接填写到 App，或用同一 Wi-Fi 下的设备打开。
 
 不要把包含 Token 的链接提交到 Git、截图或公开聊天中。
+
+## 文献库
+
+文献库数据默认保存在主机的 `~/.ipad-codex/library/`：
+
+- `library.json` 保存元数据、标签和笔记
+- `files/` 保存归档的 PDF
+
+也可以从主机终端直接添加文献：
+
+```bash
+npm run library -- add-url "https://arxiv.org/abs/2401.00001" --title "论文标题"
+npm run library -- add-pdf ./paper.pdf
+npm run library -- note ITEM_ID "阅读笔记"
+```
 
 ## 后台服务
 
@@ -130,7 +149,7 @@ xcodebuild -project CodexPad.xcodeproj -scheme CodexPad \
 npm test
 ```
 
-测试覆盖桥接鉴权、配置备份保护、媒体读取、Markdown 安全渲染、表格和本地媒体。
+测试覆盖桥接鉴权、配置备份保护、主机资源接口、文献库归档与阅读链接、媒体读取、Markdown 安全渲染、表格和本地媒体。
 
 ## 项目结构
 

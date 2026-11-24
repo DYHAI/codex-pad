@@ -127,6 +127,55 @@ test("bridge authenticates clients, proxies RPC, and protects config backups", {
     const unauthorized = await fetch(`http://127.0.0.1:${bridgePort}/api/config/backup`, { method: "POST" });
     assert.equal(unauthorized.status, 401);
 
+    const metricsUnauthorized = await fetch(`http://127.0.0.1:${bridgePort}/api/metrics`);
+    assert.equal(metricsUnauthorized.status, 401);
+    const metricsResponse = await fetch(`http://127.0.0.1:${bridgePort}/api/metrics`, {
+      headers: { "x-codexpad-token": "integration-token" },
+    });
+    assert.equal(metricsResponse.status, 200);
+    const metrics = await metricsResponse.json();
+    assert.equal(metrics.ok, true);
+    assert.equal(typeof metrics.cpu, "object");
+    assert.equal(typeof metrics.gpu, "object");
+
+    const linkResponse = await fetch(`http://127.0.0.1:${bridgePort}/api/library`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-codexpad-token": "integration-token" },
+      body: JSON.stringify({ url: "https://example.com/paper", title: "Example paper", tags: "rl,test" }),
+    });
+    assert.equal(linkResponse.status, 200);
+    const linkItem = (await linkResponse.json()).item;
+    assert.equal(linkItem.type, "url");
+
+    const noteResponse = await fetch(`http://127.0.0.1:${bridgePort}/api/library`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-codexpad-token": "integration-token" },
+      body: JSON.stringify({ id: linkItem.id, notes: "Useful note" }),
+    });
+    assert.equal((await noteResponse.json()).item.notes, "Useful note");
+
+    const pdfBytes = Buffer.from("%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n");
+    const uploadResponse = await fetch(`http://127.0.0.1:${bridgePort}/api/library/upload?filename=paper.pdf&title=Paper`, {
+      method: "POST",
+      headers: { "content-type": "application/pdf", "x-codexpad-token": "integration-token" },
+      body: pdfBytes,
+    });
+    assert.equal(uploadResponse.status, 200);
+    const pdfItem = (await uploadResponse.json()).item;
+    assert.equal(pdfItem.type, "pdf");
+
+    const ticketResponse = await fetch(`http://127.0.0.1:${bridgePort}/api/library/ticket`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-codexpad-token": "integration-token" },
+      body: JSON.stringify({ id: pdfItem.id }),
+    });
+    const ticket = await ticketResponse.json();
+    assert.equal(ticketResponse.status, 200, JSON.stringify(ticket));
+    assert.equal(typeof ticket.url, "string");
+    const pdfResponse = await fetch(`http://127.0.0.1:${bridgePort}${ticket.url}`);
+    assert.equal(pdfResponse.status, 200);
+    assert.equal(Buffer.from(await pdfResponse.arrayBuffer()).subarray(0, 5).toString(), "%PDF-");
+
     const backupResponse = await fetch(`http://127.0.0.1:${bridgePort}/api/config/backup`, {
       method: "POST",
       headers: { "x-codexpad-token": "integration-token" },

@@ -3,12 +3,15 @@ import UIKit
 
 struct RootView: View {
     @EnvironmentObject private var hostStore: HostStore
+    @State private var hostMenuVisible = true
 
     var body: some View {
         NavigationStack {
             Group {
                 if hostStore.isConfigured, let url = hostStore.pairingURL {
-                    CodexWebView(url: url)
+                    CodexWebView(url: url) { visible in
+                        hostMenuVisible = visible
+                    }
                         .ignoresSafeArea()
                 } else {
                     SetupView()
@@ -18,7 +21,7 @@ struct RootView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(hostStore.isConfigured ? .hidden : .visible, for: .navigationBar)
             .overlay(alignment: .topTrailing) {
-                if hostStore.isConfigured {
+                if hostStore.isConfigured && hostMenuVisible {
                     hostMenu
                 }
             }
