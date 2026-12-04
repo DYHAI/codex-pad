@@ -225,7 +225,8 @@ WantedBy=default.target
 `;
   fs.writeFileSync(unitPath, unit, { mode: 0o600 });
   run("systemctl", ["--user", "daemon-reload"]);
-  run("systemctl", ["--user", "enable", "--now", "codex-pad.service"]);
+  run("systemctl", ["--user", "enable", "codex-pad.service"]);
+  run("systemctl", ["--user", "restart", "codex-pad.service"]);
   console.log(`Installed and started ${unitPath}`);
   console.log("Tip: run `sudo loginctl enable-linger $USER` if the service should survive logout.");
 }
