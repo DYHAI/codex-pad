@@ -9,7 +9,6 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { WebSocket, WebSocketServer } from "ws";
-import qrcode from "qrcode-terminal";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(__dirname, "..", "web");
@@ -1198,7 +1197,9 @@ function printBanner() {
     console.log("");
   }
   if (options.qr) {
-    qrcode.generate(ipadUrl, { small: true }, (code) => console.log(code));
+    import("qrcode-terminal")
+      .then(({ default: qrcode }) => qrcode.generate(ipadUrl, { small: true }, (code) => console.log(code)))
+      .catch((error) => console.log(`  Could not render QR code: ${error.message}`));
   }
 }
 

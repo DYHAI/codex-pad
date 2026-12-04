@@ -113,7 +113,38 @@ systemctl --user status codex-pad.service
 npm start -- --host 127.0.0.1 --port 8787 --cwd ~/projects
 ```
 
-不要把无 Token 保护的端口直接暴露到公网。
+不要让 bridge 直接监听公网地址，也不要把无 Token 保护的端口暴露到公网。公网入口请用
+Cloudflare Tunnel、Tailscale 或 SSH 隧道反向代理到 `127.0.0.1:8787`。配对链接形如
+`https://你的域名/#t=<token>`。
+
+### Cloudflare 命名隧道（macOS 常驻）
+
+```bash
+# 1. 一次性创建隧道和 DNS 记录
+cloudflared tunnel create codexpad
+cloudflared tunnel route dns codexpad codexpad.example.com
+
+# 2. 写 ~/.cloudflared/codexpad.yml
+#    tunnel: <UUID>
+#    credentials-file: /Users/<you>/.cloudflared/<UUID>.json
+#    ingress:
+#      - hostname: codexpad.example.com
+#        service: http://127.0.0.1:8787
+#      - service: http_status:404
+
+# 3. 同时安装 bridge 和隧道两个 LaunchAgent
+node scripts/install-service.mjs install \
+  --host 127.0.0.1 --port 8787 --cwd ~/projects \
+  --public-url https://codexpad.example.com \
+  --tunnel-config ~/.cloudflared/codexpad.yml --tunnel-id <UUID>
+```
+
+安装后可用 `node scripts/install-service.mjs status` 查看两个服务，日志在
+`~/.ipad-codex/bridge.log` 与 `~/.ipad-codex/tunnel.log`。
+
+> macOS 若把 `~/Desktop`、`~/Documents` 下的项目作为工作区，需要在“系统设置 → 隐私与安全性
+> → 完全磁盘访问权限”中给运行服务的 `node` 可执行文件授权；否则 launchd 后台进程可能无法
+> 读取这些目录中的文件（表现为 `Operation not permitted` 或 `EAGAIN`）。
 
 ## 原生 App
 
